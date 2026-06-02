@@ -1,143 +1,114 @@
 # Forge
 
-> A self-hosted PaaS built from Linux primitives. Push code, get a URL.
+> A self-hosted PaaS for a single Linux server. Push code, get a URL.
 
-Forge turns a single Linux server into a Heroku-like deployment target. Developers push code via `git push forge main`, and Forge automatically detects the language, builds a container image, deploys with zero downtime, and routes traffic — all without Kubernetes, Docker Compose, or manual configuration.
+Forge is an in-progress backend systems project that aims to turn one Linux VPS
+into a small Heroku-like deployment target. The intended workflow is simple:
+create an app, push code over Git, let Forge build and run it, then serve it at
+a predictable hostname.
 
-## Quick Start
+The project is currently in the design/prototype phase. The public installer,
+CLI, daemon, and build pipeline are planned but not implemented in this
+repository yet.
+
+## Product Idea
+
+Small teams and solo developers often choose between expensive managed PaaS
+products, manual VPS administration, or Kubernetes complexity. Forge targets the
+middle ground: a lightweight platform that gives useful PaaS ergonomics while
+remaining understandable enough to run on one server.
+
+The first version is intentionally narrow:
+
+- one Linux server
+- one operator account
+- Go web applications first
+- Git push deployments
+- HTTP routing by app hostname
+- basic logs, environment variables, health checks, and rollback
+
+See [docs/OVERVIEW.md](docs/OVERVIEW.md) for the full product overview.
+
+## Planned Workflow
+
+Once the MVP is implemented, the user experience should look like this:
 
 ```bash
-# Install Forge on a VPS
-curl -fsSL https://get.forge.dev | sh
-
-# Install the CLI
-curl -fsSL https://get.forge.dev/cli | sh
-
-# Create and deploy an app
 forge create my-api
-cd my-go-app
 git remote add forge ssh://git@your-server:2222/my-api.git
 git push forge main
-# => https://my-api.your-server.com
+
+# Forge builds, starts, health-checks, and routes the app.
+curl http://my-api.localhost:8080/health
 ```
 
-## Features
+## MVP Scope
 
-- **Git push to deploy** — `git push forge main` triggers build + deploy
-- **Automatic language detection** — Go, Python, Node.js, Java (Procfile supported)
-- **Zero-downtime deploys** — rolling updates gated on health checks, automatic rollback on failure
-- **Horizontal scaling** — `forge scale web=3` with round-robin load balancing
-- **Real-time logs** — `forge logs -f` streams logs from all instances via SSE
-- **Environment variables** — `forge config:set KEY=value` with encryption at rest
-- **Custom domains + TLS** — automatic Let's Encrypt certificates via ACME
-- **Resource isolation** — Linux cgroups v2 (CPU, memory, PID limits) prevent noisy neighbors
-- **Rollbacks** — `forge rollback v3` instantly reverts to a previous release
-- **Crash recovery** — automatic container restart with exponential backoff
+Forge will first prove the core deployment loop before adding broad language
+support or production polish.
 
-## How It Works
+| Area | MVP | Later |
+|------|-----|-------|
+| Runtime | `runc` containers on one Linux host | stronger isolation, multi-node support |
+| Build support | Go apps | Python, Node.js, Java, Dockerfile fallback |
+| Routing | HTTP reverse proxy by hostname | custom domains, ACME TLS, WebSocket support |
+| Operations | logs, health checks, rollback | metrics dashboard, alerts, add-ons |
+| Users | single operator | teams, roles, audit controls |
 
-```
-git push forge main
-      │
-      ▼
-┌─────────────┐     ┌──────────────┐     ┌──────────────┐     ┌────────────┐
-│ Git Receive  │────▶│ Build        │────▶│ Process      │────▶│ Router     │
-│ Server       │     │ Pipeline     │     │ Manager      │     │ (Proxy)    │
-│              │     │              │     │              │     │            │
-│ post-receive │     │ detect lang  │     │ start runc   │     │ route by   │
-│ hook         │     │ build image  │     │ health check │     │ hostname   │
-└─────────────┘     │ push to      │     │ rolling      │     │ load       │
-                    │ registry     │     │ deploy       │     │ balance    │
-                    └──────────────┘     └──────────────┘     └────────────┘
-```
-
-## CLI Commands
-
-| Command | Description |
-|---------|-------------|
-| `forge create <name>` | Create a new app + git remote |
-| `forge apps` | List all apps |
-| `forge info` | Show app details |
-| `forge config:set K=V` | Set environment variables (triggers restart) |
-| `forge config:unset K` | Remove environment variable |
-| `forge scale web=N` | Scale process types |
-| `forge ps` | List running processes |
-| `forge logs` | Show recent logs (last 100 lines) |
-| `forge logs -f` | Stream real-time logs |
-| `forge releases` | List deploy history |
-| `forge rollback vN` | Rollback to version N |
-| `forge domains:add HOST` | Add custom domain |
-| `forge domains:remove HOST` | Remove custom domain |
-| `forge destroy <name>` | Delete an app |
+Detailed requirements live in [docs/PRD.md](docs/PRD.md).
 
 ## Architecture
 
-Forge runs as a single Go binary (`forged`) containing all components:
+Forge is planned as a single Go daemon, `forged`, plus a thin CLI, `forge`.
 
-- **Git Server** — SSH server accepting `git push`, triggers builds via post-receive hooks
-- **Build Pipeline** — Language detection, buildpack-based compilation, OCI image creation
-- **Process Manager** — Container lifecycle (start/stop/health/restart) via `runc` with cgroup limits
-- **Router** — Dynamic reverse proxy (`net/http/httputil`) with hostname-based routing, connection draining, WebSocket support
-- **Log Aggregator** — Captures container stdout/stderr, ring buffer for recent logs, SSE for streaming
-
-State is stored in PostgreSQL. Components communicate via Go channels (in-process) and `LISTEN/NOTIFY` (for Router updates).
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full deep-dive: database schema, API design, event flows, build pipeline internals, security model, and trade-off analysis.
-
-## Requirements
-
-- Linux (Ubuntu 22.04+ recommended)
-- 2+ CPU cores, 4+ GB RAM
-- PostgreSQL 16+
-- `runc` (OCI container runtime)
-- Root access (for namespaces and cgroups)
-
-## Development
-
-```bash
-# Prerequisites: Go 1.22+, PostgreSQL 16, runc
-
-# Clone
-git clone https://github.com/DucTran2511/Forge.git
-cd Forge
-
-# Run locally (starts Forge + Postgres)
-make dev
-
-# Run tests
-make test
-
-# Build binaries
-make build
-# => bin/forged (server), bin/forge (CLI)
+```text
+git push
+   |
+   v
+Git receive server -> build worker -> runtime manager -> router
+        |                |                |              |
+        +----------------+----------------+--------------+
+                         |
+                    PostgreSQL
 ```
 
-## Tech Stack
+Core components:
 
-| Component | Technology |
-|-----------|-----------|
-| Language | Go 1.22+ |
+- **API server**: app, config, release, log, and formation endpoints
+- **Git receive server**: accepts pushes and creates build jobs
+- **Build worker**: detects app type and produces a runnable artifact/image
+- **Runtime manager**: starts, stops, health-checks, and reconciles containers
+- **Router**: proxies traffic to healthy app instances
+- **Log collector**: captures stdout/stderr and streams recent logs
+- **PostgreSQL store**: source of truth for apps, builds, releases, and runtime state
+
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical design.
+
+## Documentation
+
+- [Product overview](docs/OVERVIEW.md): problem, users, positioning, and non-goals
+- [PRD](docs/PRD.md): goals, requirements, acceptance criteria, and open questions
+- [Roadmap](docs/ROADMAP.md): phased execution plan with completion checks
+- [Architecture](docs/ARCHITECTURE.md): components, data model, flows, and tradeoffs
+
+## Planned Tech Stack
+
+| Component | Planned Choice |
+|-----------|----------------|
+| Language | Go |
+| CLI | Cobra |
+| API | Go HTTP router, likely Chi |
 | Database | PostgreSQL 16 |
-| Container Runtime | runc (OCI) |
-| Reverse Proxy | Go `net/http/httputil` |
-| Git Server | Go SSH (`gliderlabs/ssh`) |
-| TLS | Let's Encrypt (ACME) |
-| Metrics | Prometheus |
-| CLI | Go (Cobra) |
+| Runtime | `runc` and cgroups v2 |
+| Routing | Go reverse proxy |
+| Logs | in-memory ring buffer plus file retention |
+| Metrics | Prometheus-compatible endpoint |
 
-## Supported Languages
+## Current Status
 
-| Language | Detection | Build |
-|----------|-----------|-------|
-| Go | `go.mod` | `go build` |
-| Python | `requirements.txt` | `pip install` |
-| Node.js | `package.json` | `npm install && npm run build` |
-| Java | `pom.xml` | `mvn package` |
-| Custom | `Dockerfile` | `docker build` (fallback) |
-
-## Project Status
-
-🚧 **Under active development** — currently in the architecture and design phase.
+Forge is not ready to install or run. The next milestone is a minimal
+implementation that can create one app, accept a Git push, build a Go HTTP
+server, run it on a local port, and route traffic to it.
 
 ## License
 
