@@ -25,6 +25,9 @@ Completion check:
 
 Goal: create the basic server, CLI, database schema, and app lifecycle.
 
+See [PHASE_1.md](PHASE_1.md) for the deep implementation guide (Go codebase
+organization, step-by-step plan, and completion checklist).
+
 Deliverables:
 
 - Go module and repository structure
