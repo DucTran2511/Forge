@@ -89,6 +89,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical design.
 - [Product overview](docs/OVERVIEW.md): problem, users, positioning, and non-goals
 - [PRD](docs/PRD.md): goals, requirements, acceptance criteria, and open questions
 - [Roadmap](docs/ROADMAP.md): phased execution plan with completion checks
+- [Phase 1 guide](docs/PHASE_1.md): deep implementation guide for the control plane skeleton
 - [Architecture](docs/ARCHITECTURE.md): components, data model, flows, and tradeoffs
 - [Decisions](docs/DECISIONS.md): architecture decision records with context and rationale
 - [Contributing](CONTRIBUTING.md): contribution guidelines
