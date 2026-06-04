@@ -90,6 +90,8 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical design.
 - [PRD](docs/PRD.md): goals, requirements, acceptance criteria, and open questions
 - [Roadmap](docs/ROADMAP.md): phased execution plan with completion checks
 - [Architecture](docs/ARCHITECTURE.md): components, data model, flows, and tradeoffs
+- [Decisions](docs/DECISIONS.md): architecture decision records with context and rationale
+- [Contributing](CONTRIBUTING.md): contribution guidelines
 
 ## Planned Tech Stack
 
@@ -103,6 +105,21 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical design.
 | Routing | Go reverse proxy |
 | Logs | in-memory ring buffer plus file retention |
 | Metrics | Prometheus-compatible endpoint |
+
+## Why Not Just Use X?
+
+| Alternative | How it differs from Forge |
+|-------------|--------------------------|
+| **Dokku** | Wraps Docker, Nginx, and Herokuish. Forge builds from Linux primitives for educational and portfolio value. |
+| **Coolify** | Full-featured production PaaS. Forge is intentionally minimal — one binary, one server, understandable internals. |
+| **Docker Compose** | No git-push deploy, no hostname routing, no health-check-gated releases, no rollback. |
+| **Kubernetes** | Designed for multi-node clusters. Massive operational overhead for running a few small apps on one VPS. |
+| **Raw VPS + scripts** | Works, but every app needs manual deployment, routing, TLS, log management, and restart logic. |
+
+Forge is a learning and portfolio project. It is not trying to replace mature
+platforms on features. Its value is a focused combination of Heroku-style UX,
+direct use of Linux runtime primitives, and a codebase small enough to fully
+understand.
 
 ## Current Status
 

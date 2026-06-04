@@ -74,6 +74,10 @@ Completion check:
 - HTTP request reaches the app through the router.
 - `forge logs` shows app output.
 
+Note: at this phase, a new `git push` replaces the running instance without
+health check gates or rollback protection. Redeploys may cause brief downtime.
+This is acceptable for proving the core loop. Phase 3 adds deploy safety.
+
 Deferred:
 
 - multi-language support

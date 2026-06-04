@@ -183,12 +183,15 @@ Acceptance criteria:
 
 - User can set the number of `web` instances.
 - Router load-balances across healthy instances.
+- Scaling down drains in-flight requests before stopping instances.
 
 Acceptance criteria:
 
 - `forge scale web=3` starts three instances.
 - `forge ps` shows all instances and statuses.
-- scaling down drains and stops extra instances.
+- scaling down waits up to 30 seconds for in-flight requests to drain
+  before force-stopping extra instances.
+- scaling to zero stops all instances and removes routes.
 
 ## Nonfunctional Requirements
 
@@ -231,6 +234,21 @@ MVP success:
 - failed health check leaves old app running
 - logs and status output make failures understandable
 
+The MVP is done when this sequence works end-to-end:
+
+```bash
+forge create hello
+cd sample-go-app && git push forge main   # builds and deploys
+curl http://hello.localhost:8080/health    # 200 OK
+forge logs hello                           # shows the request
+
+# push a bad release
+git push forge main                        # builds ok, health check fails
+curl http://hello.localhost:8080/health    # still 200 (old release kept)
+forge releases                             # shows v1 active, v2 failed
+forge rollback v1                          # explicit rollback works
+```
+
 Project quality metrics:
 
 - tests cover app creation, build state transitions, release activation, and
@@ -239,6 +257,10 @@ Project quality metrics:
 - README does not advertise unavailable commands as working
 
 ## Open Product Questions
+
+Decision principle: when in doubt, choose the simpler option that works for a
+single-operator MVP. Revisit when the simpler choice becomes a proven
+limitation.
 
 - Should the first public demo use `localhost` routing or require a real domain?
 - Should TLS wait until custom domains are implemented?

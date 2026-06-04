@@ -120,6 +120,11 @@ Out of scope for MVP:
 - A public README can overclaim if it describes planned features as finished.
 - Supporting many languages too early will slow down the core deployment loop.
 - Security language must match the actual implementation maturity.
+- Build complexity is easy to underestimate. Even for Go-only support, real
+  repositories introduce edge cases: private module dependencies, CGO-linked
+  libraries, build tags, Go version mismatches between the build environment
+  and `go.mod`, and non-standard project layouts. The build path should be
+  validated against several real-world Go apps before declaring it reliable.
 
 ## Good Demo
 

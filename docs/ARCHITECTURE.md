@@ -138,8 +138,8 @@ Later build support:
 
 Build constraints:
 
-- hard timeout
-- limited CPU and memory
+- hard timeout (default: 10 minutes)
+- limited CPU (2 cores) and memory (2 GB)
 - source mounted read-only
 - no access to Forge internal services
 - captured build logs
@@ -176,15 +176,23 @@ Responsibilities:
 - perform rolling deploys
 - remove stale runtime state after daemon restart
 
+Port allocation:
+
+- port pool range: 49152–65535 (IANA dynamic/ephemeral range)
+- allocation: sequential scan of unused ports tracked in PostgreSQL
+- ports are released back to the pool when a container stops
+- `web` processes always receive a port; `worker` processes do not
+
 Rolling deploy target:
 
 1. Start new instance for the new release.
-2. Wait for startup grace period and health checks.
+2. Wait for startup grace period (30 seconds) and health checks.
 3. Add the new instance to the route table.
-4. Stop sending new traffic to the old instance.
-5. Wait for in-flight requests to drain or timeout.
-6. Stop the old instance.
-7. If the new instance never becomes healthy, keep the old release active.
+4. Stop sending new traffic to the old instance (mark as `draining`).
+5. Wait for in-flight requests to drain (timeout: 30 seconds).
+6. Force-stop the old instance if drain timeout expires.
+7. If the new instance never becomes healthy, keep the old release active
+   and mark the new release as `failed`.
 
 ### Router
 
@@ -289,6 +297,9 @@ CREATE TABLE builds (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE INDEX idx_builds_app ON builds (app_id, created_at DESC);
+CREATE INDEX idx_builds_queued ON builds (status) WHERE status = 'queued';
+
 CREATE TABLE releases (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     app_id          UUID NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
@@ -298,6 +309,7 @@ CREATE TABLE releases (
                     CHECK (status IN ('pending', 'deploying', 'active', 'superseded', 'failed')),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     activated_at    TIMESTAMPTZ,
+    deactivated_at  TIMESTAMPTZ,
     UNIQUE (app_id, version)
 );
 
@@ -333,8 +345,20 @@ CREATE TABLE containers (
     restart_count   INTEGER NOT NULL DEFAULT 0,
     started_at      TIMESTAMPTZ,
     stopped_at      TIMESTAMPTZ,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- web processes must have a port; workers do not
+    CONSTRAINT chk_web_has_port CHECK (
+        process_type != 'web' OR port IS NOT NULL
+    )
 );
+
+CREATE INDEX idx_containers_app_healthy
+    ON containers (app_id, process_type)
+    WHERE status = 'running' AND health_status = 'healthy';
+
+CREATE INDEX idx_containers_active
+    ON containers (app_id)
+    WHERE status IN ('starting', 'running', 'draining');
 
 CREATE TABLE domains (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -388,6 +412,22 @@ POST /internal/builds
 POST /internal/health
 POST /internal/router/reload
 ```
+
+Error response format:
+
+```json
+{
+  "error": {
+    "code": "app_not_found",
+    "message": "App 'my-api' does not exist",
+    "request_id": "req_abc123"
+  }
+}
+```
+
+All error responses should follow this structure. The `code` field is a
+machine-readable identifier. The `request_id` ties the error to the
+corresponding server log entry.
 
 ## CLI Sketch
 
