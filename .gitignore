@@ -1,0 +1,30 @@
+# Go binaries
+/forge
+/forged
+*.exe
+
+# Build artifacts
+/bin/
+/dist/
+
+# Environment
+.env
+.env.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test
+coverage.out
+coverage.html
+
+# Forge data (local dev)
+/tmp/forge-data/
